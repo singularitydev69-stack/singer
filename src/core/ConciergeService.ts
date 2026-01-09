@@ -76,7 +76,13 @@ export interface HandleTurnResult {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // STANCE SELECTION
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Choose a conversational stance based on explicit user query signals or, if none, the problem structure.
+ *
+ * @param userMessage - The user's latest message to inspect for explicit stance cues.
+ * @param shape - The problem's structural analysis used to determine a default stance when no explicit cue is found.
+ * @returns The selected stance, the reason (`'query_signal'` when derived from the message or `'shape_default'` when derived from the structure), and a confidence score. 
+ */
 
 export function selectStance(
     userMessage: string,
@@ -102,6 +108,15 @@ export function selectStance(
     };
 }
 
+/**
+ * Detects explicit query intent in a user's message and selects the most appropriate concierge stance.
+ *
+ * Examines the text for linguistic signals that indicate a preference for 'decide', 'explore', or 'challenge'
+ * behaviour and assigns a confidence score representing signal strength; if no strong signal is found, returns the default stance.
+ *
+ * @param userMessage - The raw user input to analyze for intent signals
+ * @returns An object with `stance` set to the chosen ConciergeStance and `confidence` a number (0–1) representing the detected signal strength
+ */
 function detectQueryIntent(userMessage: string): { stance: ConciergeStance; confidence: number } {
     const lower = userMessage.toLowerCase();
 
@@ -168,6 +183,12 @@ function detectQueryIntent(userMessage: string): { stance: ConciergeStance; conf
     return { stance: 'default', confidence: 0.5 };
 }
 
+/**
+ * Selects a default concierge stance based on the problem structure's primary pattern.
+ *
+ * @param shape - The problem structure whose `primaryPattern` is used to determine the default stance.
+ * @returns The chosen `stance` and a `confidence` score between 0 and 1 representing how confident the selection is.
+ */
 function getShapeDefaultStance(shape: ProblemStructure): { stance: ConciergeStance; confidence: number } {
     switch (shape.primaryPattern) {
         case 'tradeoff':
@@ -198,7 +219,15 @@ function getShapeDefaultStance(shape: ProblemStructure): { stance: ConciergeStan
 
 // ═══════════════════════════════════════════════════════════════════════════
 // STANCE GUIDANCE
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Provide framing, behavioral rules, and voice guidance for the given concierge stance.
+ *
+ * Returns concise, ready-to-use text snippets that steer how a response should be framed (`framing`),
+ * what behavioral constraints or priorities to follow (`behavior`), and the tone and phrasing to use (`voice`).
+ *
+ * @param stance - The concierge stance to describe: `'default'`, `'decide'`, `'explore'`, or `'challenge'`
+ * @returns An object containing `framing`, `behavior`, and `voice` strings that define how to craft the response for the specified stance
+ */
 
 export function getStanceGuidance(stance: ConciergeStance): StanceGuidance {
     switch (stance) {
@@ -279,7 +308,17 @@ But be constructive—challenge to strengthen, not to destroy.`,
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SHAPE-SPECIFIC BRIEFS
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Builds a human-readable structural brief summarizing a "settled" topology.
+ *
+ * Produces a Markdown-style summary that highlights floor claims and their support,
+ * overall claim and model counts, concentration, challengers, blind spots, and
+ * warnings about any contested floor claims. If `analysis.shape.data` is missing
+ * or not a settled pattern, this function falls back to the generic brief generator.
+ *
+ * @param analysis - Structural analysis containing `shape`, `landscape`, and `ratios`. Expects `shape.data.pattern === 'settled'` when producing a settled brief.
+ * @returns A formatted string containing the settled brief (Markdown) describing the floor, claims, challengers, blind spots, and any fragility warnings.
+ */
 
 function buildSettledBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape, ratios } = analysis;
@@ -337,6 +376,13 @@ function buildSettledBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Builds a concise, markdown-formatted brief describing a linear topology from the provided structural analysis.
+ *
+ * If `analysis.shape.data` is not present or not a `'linear'` pattern, this function delegates to `buildGenericBrief`.
+ *
+ * @param analysis - Structural analysis containing a `shape` with `LinearShapeData` (chain, weak links, counts, and ratios).
+ * @returns A markdown string summarizing the linear chain (steps, support counts, weak links, depth) and any cascade risks.
 function buildLinearBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape, ratios } = analysis;
     const data = shape.data as LinearShapeData;
@@ -378,6 +424,16 @@ function buildLinearBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Builds a human-readable structural brief for an analysis whose topology is a keystone.
+ *
+ * Produces a markdown-like summary that highlights the keystone claim (label, support, dominance),
+ * cascade size, dependencies, failure implications, and any challengers. If `analysis.shape.data`
+ * is missing or its pattern is not `'keystone'`, the function falls back to the generic brief.
+ *
+ * @param analysis - Structural analysis object expected to contain `shape.data` of pattern `'keystone'`
+ * @returns The assembled brief as a markdown-like string describing the keystone, risks, dependencies, and challengers
+ */
 function buildKeystoneBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape } = analysis;
     const data = shape.data as KeystoneShapeData;
@@ -426,6 +482,14 @@ function buildKeystoneBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Builds a human-readable markdown brief for a "contested" problem structure.
+ *
+ * Produces a structured summary that describes the central conflict (cluster or binary positions), stakes, secondary conflicts, weak floor claims, and an optional collapsing question. If the provided analysis is not a contested shape or lacks contested data, this falls back to the generic brief.
+ *
+ * @param analysis - StructuralAnalysis containing the shape, landscape, ratios, and pattern data used to generate the contested brief
+ * @returns The generated markdown brief for the contested shape, or a generic brief when contested data is unavailable
+ */
 function buildContestedBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape, ratios, patterns } = analysis;
     const data = shape.data as ContestedShapeData;
@@ -505,6 +569,14 @@ function buildContestedBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Builds a markdown-style structural brief that summarizes identified tradeoffs in the analysis.
+ *
+ * Produces a compact, human-readable summary that lists each tradeoff with its two options and support counts,
+ * symmetry and any governing factor, plus sections for dominated options and agreed ground (floor) when present.
+ *
+ * @param analysis - Structural analysis data; expects `analysis.shape.data` to be a `tradeoff`-pattern payload. If the shape data is absent or not a tradeoff, a generic brief is produced instead.
+ * @returns A markdown-formatted brief describing the tradeoffs, their support metrics, symmetry/governing factors, dominated options, and agreed ground.
 function buildTradeoffBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape, ratios } = analysis;
     const data = shape.data as TradeoffShapeData;
@@ -558,6 +630,19 @@ function buildTradeoffBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Builds a human-readable structural brief for problems with a "dimensional" topology.
+ *
+ * Produces a Markdown-like summary that includes a topology header with confidence, counts
+ * for dimensions and components, local coherence, a section for each dimension with its
+ * claims and support counts, and optional sections for dimension interactions, governing
+ * conditions, and unexplored combinations.
+ *
+ * @param analysis - The structural analysis to summarize. If the analysis does not contain
+ *                   dimensional shape data (pattern !== 'dimensional'), this function
+ *                   returns the generic structural brief for the provided analysis.
+ * @returns A formatted string containing the dimensional brief.
+ */
 function buildDimensionalBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape, graph } = analysis;
     const data = shape.data as DimensionalShapeData;
@@ -610,6 +695,16 @@ function buildDimensionalBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Builds a concise, markdown-style structural brief tailored to an exploratory (sparse) problem shape.
+ *
+ * The brief highlights signal strength, strongest signals, loose clusters, isolated claims, clarifying questions
+ * to reduce ambiguity, and any detected gaps.
+ *
+ * @param analysis - Structural analysis input containing shape, landscape, ratios, patterns, and ghost analysis
+ * @returns A markdown-like brief summarizing the exploratory shape's signals, clusters, isolated claims, suggested
+ * clarifying questions, and gap count. If the provided analysis is not for an exploratory shape, a generic brief is returned.
+ */
 function buildExploratoryBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape, ratios, patterns, ghostAnalysis } = analysis;
     const data = shape.data as ExploratoryShapeData;
@@ -667,6 +762,16 @@ function buildExploratoryBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Builds a human-readable brief describing a contextual topology and its conditional branches.
+ *
+ * Produces a markdown-like summary that includes the topology header with confidence, the governing
+ * condition ("The Fork"), each branch with its claims and model-support counts, the highest-support
+ * default path if present, and a checklist of missing contextual details required to give a specific answer.
+ *
+ * @param analysis - Structural analysis object describing the problem structure and landscape; must contain a `contextual` shape
+ * @returns A formatted string containing the contextual brief
+ */
 function buildContextualBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape } = analysis;
     const data = shape.data as ContextualShapeData;
@@ -714,6 +819,14 @@ function buildContextualBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Generate a concise markdown brief summarizing the provided structural analysis.
+ *
+ * Produces a human-readable overview that includes the topology header (pattern and confidence), an action implication, core metrics (claim count, concentration, tension), high-support "floor" claims, a shortlist of other claims with role markers, and any identified gaps.
+ *
+ * @param analysis - Structural analysis containing shape metadata, claims with leverage, landscape metrics, ratio summaries, and ghost (gap) analysis
+ * @returns A markdown-formatted brief string representing the summary of the analysis
+ */
 function buildGenericBrief(analysis: StructuralAnalysis): string {
     const { shape, claimsWithLeverage: claims, landscape, ratios, ghostAnalysis } = analysis;
 
@@ -759,7 +872,14 @@ function buildGenericBrief(analysis: StructuralAnalysis): string {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SHAPE GUIDANCE
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Produce a concise, shape-aware "Shape Note" advising how to frame a response for the given problem structure.
+ *
+ * Provides a short guidance string that specifies framing, tone, focal points, and suggested prompts tailored to the structure's primary pattern (e.g., settled, contested, keystone, tradeoff, etc.). The returned note is intended for inclusion in prompts or briefings to steer responses appropriate to the detected topology.
+ *
+ * @param shape - Structural analysis whose `primaryPattern` determines which guidance note to return
+ * @returns A brief guidance string describing framing, voice, and key considerations for responding to the given shape
+ */
 
 export function getShapeGuidance(shape: ProblemStructure): string {
     const guidance: Record<ProblemStructure['primaryPattern'], string> = {
@@ -809,7 +929,17 @@ Identify what context would help.`,
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MAIN BRIEF DISPATCHER
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Builds a human-readable structural brief summarizing the provided structural analysis.
+ *
+ * The returned brief is a markdown-style summary that may include sections such as:
+ * Topology, Core Claims, Key Tensions, Tradeoffs, Structural Risks, Gaps, The Flow,
+ * The Friction, Fragilities, and The Transfer. Counts and support indicators are
+ * included when landscape model counts are available.
+ *
+ * @param analysis - The structural analysis object containing shape, landscape, claims, patterns, ghost analysis, and related metadata used to assemble the brief
+ * @returns A formatted markdown-like brief describing the topology, key claims and tensions, risks, gaps, flow, friction, fragilities, and suggested transfers
+ */
 
 export function buildStructuralBrief(analysis: StructuralAnalysis): string {
     const { shape, landscape, ghostAnalysis, patterns } = analysis;
@@ -931,6 +1061,12 @@ export function buildStructuralBrief(analysis: StructuralAnalysis): string {
     return brief;
 }
 
+/**
+ * Maps a topology pattern identifier to its user-facing uppercase name.
+ *
+ * @param pattern - Topology pattern identifier (e.g., 'settled', 'contested', 'keystone', 'linear', 'tradeoff', 'dimensional', 'exploratory', 'contextual')
+ * @returns The corresponding uppercase label for the pattern, or the uppercased input if the pattern is unrecognized.
+ */
 function getTopologyName(pattern: string): string {
     const names: Record<string, string> = {
         settled: "CONVERGENT",
@@ -945,6 +1081,12 @@ function getTopologyName(pattern: string): string {
     return names[pattern] || pattern.toUpperCase();
 }
 
+/**
+ * Provides a human-readable description for a given topology pattern.
+ *
+ * @param pattern - Topology pattern identifier (e.g., `settled`, `contested`, `keystone`, `linear`, `tradeoff`, `dimensional`, `exploratory`, `contextual`)
+ * @returns A concise description of the specified topology pattern, or a generic message if the pattern is not recognized.
+ */
 function getTopologyDescription(pattern: string): string {
     const descriptions: Record<string, string> = {
         settled:
@@ -975,6 +1117,12 @@ function getTopologyDescription(pattern: string): string {
     return descriptions[pattern] || "Pattern detected but not characterized.";
 }
 
+/**
+ * Produce a narrative "flow" section that describes how claims, dependencies, and dynamics progress for the given structural analysis.
+ *
+ * @param analysis - Structural analysis containing the shape (pattern and associated data) and landscape metadata used to construct the flow narrative
+ * @returns A human-readable flow narrative string for the analysis's primary pattern. If shape data is missing, returns "Structure data not available.\n". If the pattern is not handled, returns "Flow not characterized for this pattern.\n".
+ */
 function buildFlowSection(analysis: StructuralAnalysis): string {
     const { shape, landscape } = analysis;
     const data = shape.data;
@@ -1003,6 +1151,13 @@ function buildFlowSection(analysis: StructuralAnalysis): string {
     }
 }
 
+/**
+ * Builds the "Flow" narrative section for a settled shape, summarizing the centroid (floor) claims and their assumptions.
+ *
+ * @param data - Settled-shape analysis containing `floor` claims, `floorStrength`, and optional `floorAssumptions`
+ * @param modelCount - Total number of models used to compute support counts (rendered as `[support/modelCount]`)
+ * @returns A formatted markdown string describing narrative gravity, the centroid header, each floor claim with its support count and contested marker, and an optional "What the centroid assumes" list
+ */
 function buildSettledFlow(data: SettledShapeData, modelCount: number): string {
     let flow = `**Narrative Gravity:** Reasoning paths converge on ${data.floor.length} central claim(s).\n\n`;
 
@@ -1025,6 +1180,14 @@ function buildSettledFlow(data: SettledShapeData, modelCount: number): string {
     return flow;
 }
 
+/**
+ * Builds a human-readable "flow" narrative for a contested topology, summarizing the central fault line,
+ * competing positions or challengers, support counts, dynamics, and stakes.
+ *
+ * @param data - Structural analysis for a contested shape; must include a `centralConflict` describing either an individual binary conflict or a target-with-challengers conflict.
+ * @param modelCount - The total number of models/annotators used as the denominator for support counts shown in the narrative.
+ * @returns A markdown-like string that describes the fault line, the competing positions or challengers (with support counts), the interaction dynamics, and the stakes for each side.
+ */
 function buildContestedFlow(data: ContestedShapeData, modelCount: number): string {
     let flow = `**The Fault Line:** ${data.centralConflict.axis}\n\n`;
 
@@ -1064,6 +1227,13 @@ function buildContestedFlow(data: ContestedShapeData, modelCount: number): strin
     return flow;
 }
 
+/**
+ * Builds a concise narrative describing the keystone claim and its structural influence.
+ *
+ * @param data - Analysis data for the keystone pattern, including the keystone claim, its dominance metrics, cascade size, and dependent claims.
+ * @param modelCount - The total number of models/annotators used to compute support counts, shown alongside the keystone's support.
+ * @returns A formatted text block that highlights the keystone label and description, an optional fragility marker, the keystone's dominance and cascade size, and a list of up to five dependent claims (with an overflow summary if more exist).
+ */
 function buildKeystoneFlow(data: KeystoneShapeData, modelCount: number): string {
     const fragileMarker = data.keystone.isFragile ? " ⚠️ FRAGILE" : "";
 
@@ -1088,6 +1258,15 @@ function buildKeystoneFlow(data: KeystoneShapeData, modelCount: number): string 
     return flow;
 }
 
+/**
+ * Builds a human-readable "flow" narrative for a linear topology, listing each chain step with support counts and weak-link annotations.
+ *
+ * Each step is rendered with its index, label, support count (formatted as `[supportCount/modelCount]`), descriptive text, and an indicator if it is a weak link along with its reason when present.
+ *
+ * @param data - Linear shape analysis containing the ordered `chain`, each step's `label`, `text`, `supportCount`, and optional weak-link metadata
+ * @param modelCount - The total number of models used as the denominator when displaying per-step support (used in `[supportCount/modelCount]`)
+ * @returns A formatted multi-line string summarizing the sequence and details for each step
+ */
 function buildLinearFlow(data: LinearShapeData, modelCount: number): string {
     let flow = `**The Sequence:** ${data.chainLength} steps\n\n`;
 
@@ -1107,6 +1286,17 @@ function buildLinearFlow(data: LinearShapeData, modelCount: number): string {
     return flow;
 }
 
+/**
+ * Builds a markdown-formatted flow section that summarizes detected tradeoffs and dominated options.
+ *
+ * The output lists the total number of tradeoffs and, for each tradeoff, presents Option A and Option B with
+ * their labels, support counts relative to `modelCount`, descriptive text, the balance/symmetry, and an optional
+ * governing factor. If any dominated options are present, they are listed with their dominators.
+ *
+ * @param data - Tradeoff-shaped analysis containing `tradeoffs` and `dominatedOptions`
+ * @param modelCount - The total number of models used to compute support ratios shown for each option
+ * @returns A markdown string describing the tradeoff boundaries, each option's support and text, balance information, and any dominated options
+ */
 function buildTradeoffFlow(data: TradeoffShapeData, modelCount: number): string {
     let flow = `**Optimization Boundaries:** ${data.tradeoffs.length} detected\n\n`;
 
@@ -1137,6 +1327,19 @@ function buildTradeoffFlow(data: TradeoffShapeData, modelCount: number): string 
     return flow;
 }
 
+/**
+ * Construct a concise, markdown-like narrative describing the "flow" for a dimensional topology.
+ *
+ * The returned text summarizes:
+ * - The number of independent dimensions.
+ * - If present, the dominant dimension's theme, claim count, estimated average supporters (rendered against `modelCount`), and up to three top claims with their support counts.
+ * - A brief list of other dimensions and their claim counts.
+ * - The number of pairwise conflicts between dimensions when any exist.
+ *
+ * @param data - Dimensional shape analysis containing dimensions, the optional dominant dimension, claims, and interactions.
+ * @param modelCount - Total number of models used as the denominator for support counts and averages; used to format support ratios. If zero or negative, average supporters are omitted.
+ * @returns A formatted string suitable for inclusion in a structural brief that describes the dimensional flow and key claim/support summaries.
+ */
 function buildDimensionalFlow(data: DimensionalShapeData, modelCount: number): string {
     let flow = `**Independent Dimensions:** ${data.dimensions.length}\n\n`;
 
@@ -1174,6 +1377,13 @@ function buildDimensionalFlow(data: DimensionalShapeData, modelCount: number): s
     return flow;
 }
 
+/**
+ * Builds the "flow" narrative for an exploratory shape, summarizing signal strength, prominent signals, loose clusters, and reasons for sparsity.
+ *
+ * @param data - Exploratory shape analysis containing signals, clusters, and sparsity reasons
+ * @param modelCount - Total number of models/sources used to report support counts for signals
+ * @returns A formatted string describing the exploratory flow suitable for inclusion in the structural brief
+ */
 function buildExploratoryFlow(data: ExploratoryShapeData, modelCount: number): string {
     const signalLabel = data.signalStrength < 0.35 ? "low" : data.signalStrength < 0.6 ? "medium" : "high";
     let flow = `**Signal Strength:** ${signalLabel} (sparse)\n\n`;
@@ -1206,6 +1416,13 @@ function buildExploratoryFlow(data: ExploratoryShapeData, modelCount: number): s
     return flow;
 }
 
+/**
+ * Build a markdown-formatted "Flow" section that summarizes the governing condition, branching conditions, and supported claims for a contextual shape.
+ *
+ * @param data - Contextual shape data containing the governingCondition, branches (each with a condition and claims), and an optional defaultPath
+ * @param modelCount - Total number of models/annotators used to express support; shown as the denominator for per-claim support counts
+ * @returns A markdown string that lists the governing condition, each branch with its claims and support counts formatted as `[supportCount/modelCount]`, and the default path's claims when present
+ */
 function buildContextualFlow(data: ContextualShapeData, modelCount: number): string {
     let flow = `**Governing Condition:** ${data.governingCondition}\n\n`;
 
@@ -1230,6 +1447,12 @@ function buildContextualFlow(data: ContextualShapeData, modelCount: number): str
     return flow;
 }
 
+/**
+ * Produce the "Friction" section text for a structural analysis, selecting a pattern-specific narrative based on the analysis shape.
+ *
+ * @param analysis - Structural analysis containing `shape` (pattern and shape data) and `landscape` used to generate the friction narrative
+ * @returns A string containing the friction section. For recognized patterns this is a pattern-specific friction narrative; if `shape.data` is missing the string `"Friction data not available.\n"` is returned, and if the pattern is unrecognized the string `"Friction not characterized for this pattern.\n"` is returned.
+ */
 function buildFrictionSection(analysis: StructuralAnalysis): string {
     const { shape, landscape } = analysis;
     const data = shape.data;
@@ -1258,6 +1481,20 @@ function buildFrictionSection(analysis: StructuralAnalysis): string {
     }
 }
 
+/**
+ * Builds the "Friction" section for a settled topology, summarizing dissenting views,
+ * explicit challengers, and unexplored areas that may undermine apparent consensus.
+ *
+ * The returned text is a markdown-like block that:
+ * - Highlights a single strongest outlier if present (label, support counts, text, role, and what it questions).
+ * - Otherwise lists explicit challengers with their support counts, text, and optional challenge notes.
+ * - If neither outliers nor challengers exist, notes that there is no significant detected friction or a possible shared blind spot.
+ * - Appends up to three blind-spot items as potential friction sources.
+ *
+ * @param data - Settled-shape analysis data containing outlier, challengers, and blind-spot information
+ * @param modelCount - The total number of models/sources used to compute support counts; shown alongside each claim's support as `[supportCount/modelCount]`
+ * @returns A markdown-formatted string describing friction for the settled shape, suitable for inclusion in a structural brief
+ */
 function buildSettledFriction(data: SettledShapeData, modelCount: number): string {
     let friction = "";
 
@@ -1295,6 +1532,12 @@ function buildSettledFriction(data: SettledShapeData, modelCount: number): strin
     return friction;
 }
 
+/**
+ * Builds a human-readable "friction" section describing the core conflict and related tensions for a contested topology.
+ *
+ * @param data - Structural data for a contested pattern, including floor/common-ground claims and secondary conflicts
+ * @returns A markdown-style string that summarizes the central friction, lists potential common-ground claims with support counts, and enumerates up to three secondary conflicts
+ */
 function buildContestedFriction(data: ContestedShapeData): string {
     let friction = `**The friction IS the structure.** Both positions are the friction against each other.\n\n`;
 
@@ -1317,6 +1560,14 @@ function buildContestedFriction(data: ContestedShapeData): string {
     return friction;
 }
 
+/**
+ * Constructs the "Friction" section for a keystone topology, summarizing challengers,
+ * decoupled claims, and cascade consequences.
+ *
+ * @param data - Keystone shape data containing challengers, decoupled claims, and cascade consequences
+ * @param modelCount - Total number of models used as the denominator for support counts
+ * @returns A markdown-formatted string describing challengers to the hub, claims that would survive hub failure, and counts of directly/transitively affected or surviving claims
+ */
 function buildKeystoneFriction(data: KeystoneShapeData, modelCount: number): string {
     let friction = "";
 
@@ -1348,6 +1599,17 @@ function buildKeystoneFriction(data: KeystoneShapeData, modelCount: number): str
     return friction;
 }
 
+/**
+ * Builds the "Friction" section for a linear topology, summarizing weak links, potential shortcuts, and aggregate chain fragility.
+ *
+ * Produces a Markdown-like block that lists:
+ * - weak links with step label, supporter count, and downstream cascade size;
+ * - shortcuts showing from→to links, number of skipped steps, and supporting evidence;
+ * - an overall fragility metric when available.
+ *
+ * @param data - Linear shape analysis containing `weakLinks`, optional `shortcuts`, and optional `chainFragility` used to compose the friction summary
+ * @returns A formatted string describing friction points for the linear chain
+ */
 function buildLinearFriction(data: LinearShapeData): string {
     let friction = "";
 
@@ -1378,6 +1640,13 @@ function buildLinearFriction(data: LinearShapeData): string {
     return friction;
 }
 
+/**
+ * Builds the "Friction" narrative for a tradeoff-shaped analysis, describing the costs of each option
+ * and any claims unaffected by the tradeoff.
+ *
+ * @param data - Tradeoff shape data containing `tradeoffs` (pairs of options with labels) and `floor` (claims unaffected by the tradeoff)
+ * @returns A markdown-style string that enumerates each tradeoff's reciprocal costs and a list of unaffected claims
+ */
 function buildTradeoffFriction(data: TradeoffShapeData): string {
     let friction = `**There is no resolution to a true tradeoff.** `;
     friction += `Choosing means accepting the cost of what you did not choose.\n\n`;
@@ -1399,6 +1668,18 @@ function buildTradeoffFriction(data: TradeoffShapeData): string {
     return friction;
 }
 
+/**
+ * Builds the "Friction" subsection for a dimensional shape by summarizing hidden perspectives, blind spots, and inter-dimensional conflicts.
+ *
+ * Produces a Markdown-formatted string containing:
+ * - A "Hidden Dimension" block with the theme, claim count, and each claim's label with support counts.
+ * - A "What the primary lens may miss" list of dominant blind spots when present.
+ * - A "Dimension conflicts" list enumerating pairs of dimensions that are in conflict.
+ *
+ * @param data - The dimensional shape data to summarize (hiddenDimension, dominantBlindSpots, interactions, dimensions).
+ * @param modelCount - The total number of models used to compute per-claim support counts; displayed as the denominator for claim support.
+ * @returns A Markdown string describing friction points (hidden dimension, blind spots, and conflicts) or an empty string if none are present.
+ */
 function buildDimensionalFriction(data: DimensionalShapeData, modelCount: number): string {
     let friction = "";
 
@@ -1434,6 +1715,13 @@ function buildDimensionalFriction(data: DimensionalShapeData, modelCount: number
     return friction;
 }
 
+/**
+ * Builds a human-readable "Friction" section describing sparsity, boundary signals, and isolated claims for an exploratory shape.
+ *
+ * @param data - Exploratory shape analysis containing optional outer-boundary details and a list of isolated claims
+ * @param modelCount - Total number of models/annotators used as the denominator for support counts
+ * @returns A markdown-like string summarizing outer-boundary information, isolated claims, and possible interpretations of structural sparsity
+ */
 function buildExploratoryFriction(data: ExploratoryShapeData, modelCount: number): string {
     let friction = "";
 
@@ -1462,6 +1750,12 @@ function buildExploratoryFriction(data: ExploratoryShapeData, modelCount: number
     return friction;
 }
 
+/**
+ * Create a markdown-formatted friction section that explains which branch of a contextual shape applies and what contextual information is missing.
+ *
+ * @param data - Contextual shape analysis containing `branches`, an optional `defaultPath`, and `missingContext` items
+ * @returns A string with headings and bullet points describing branch exceptions and the contextual information needed to resolve which branch applies
+ */
 function buildContextualFriction(data: ContextualShapeData): string {
     let friction = `**The friction is: which branch applies?**\n\n`;
 
@@ -1490,6 +1784,15 @@ function buildContextualFriction(data: ContextualShapeData): string {
     return friction;
 }
 
+/**
+ * Collects observable fragility signals from a structural analysis.
+ *
+ * Produces human-readable descriptions for structural risks such as leverage inversions,
+ * articulation points, low signal strength, and pattern-specific fragility penalties.
+ *
+ * @param analysis - Structural analysis containing `patterns`, `graph`, and `shape` to inspect
+ * @returns A list of fragility description strings; empty if no fragilities are detected
+ */
 function collectFragilities(analysis: StructuralAnalysis): string[] {
     const { patterns, graph, shape } = analysis;
     const fragilities: string[] = [];
@@ -1528,6 +1831,12 @@ function collectFragilities(analysis: StructuralAnalysis): string[] {
     return fragilities;
 }
 
+/**
+ * Assembles the transfer section that hands the user a next-step question and suggested supporting inputs.
+ *
+ * @param analysis - Structural analysis containing the shape and its extracted data used to derive the transfer question and helpful prompts
+ * @returns A markdown-formatted string that includes a "The question this hands to you:" prompt followed by the transfer question, and, when available, a "**What would help:**" bullet list of suggestions
+ */
 function buildTransferSection(analysis: StructuralAnalysis): string {
     const { shape } = analysis;
     const data = shape.data;
@@ -1550,6 +1859,13 @@ function buildTransferSection(analysis: StructuralAnalysis): string {
     return transfer;
 }
 
+/**
+ * Selects a user-facing "transfer" question tailored to a topology pattern, falling back to a pattern-specific default when `data.transferQuestion` is not provided.
+ *
+ * @param pattern - Topology pattern identifier (e.g., 'settled', 'contested', 'keystone', etc.)
+ * @param data - Optional analysis payload that may include a `transferQuestion` string to override the default
+ * @returns A guidance question string appropriate for the given pattern or the custom `transferQuestion` from `data`
+ */
 function getTransferQuestion(pattern: string, data: any): string {
     if (data?.transferQuestion) {
         return data.transferQuestion;
@@ -1577,6 +1893,16 @@ function getTransferQuestion(pattern: string, data: any): string {
     return defaults[pattern] || "What would help you navigate this?";
 }
 
+/**
+ * Generates a list of targeted "what would help" prompts tailored to a topology pattern.
+ *
+ * Uses pattern-specific fields from `data` and `analysis.ghostAnalysis` to produce actionable suggestions
+ * (e.g., validation checks, clarifying questions, missing context items) that would help resolve gaps or fragilities.
+ *
+ * @param pattern - Topology pattern name (e.g., "settled", "contested", "keystone", "linear", "exploratory", "contextual")
+ * @param data - Pattern-specific analysis payload containing candidate hints (structure varies by pattern)
+ * @param analysis - Full structural analysis used to surface general gaps (e.g., `ghostAnalysis.count`)
+ * @returns An array of human-readable prompt strings suggesting what additional input or validation would help next.
 function getWhatWouldHelp(pattern: string, data: any, analysis: StructuralAnalysis): string[] {
     const helps: string[] = [];
 
@@ -1626,7 +1952,14 @@ function getWhatWouldHelp(pattern: string, data: any, analysis: StructuralAnalys
 
 // ═══════════════════════════════════════════════════════════════════════════
 // WORKFLOW FORMATTING
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Render an ActiveWorkflow into a human-readable markdown-like summary.
+ *
+ * Produces a string containing the workflow goal, a progress line ("Step X of Y"), and a list of steps where each step is prefixed by a status icon (✓ for complete, → for active, ○ for pending). The currently active step includes its description and a "Done when" note.
+ *
+ * @param workflow - The active workflow to format (includes `goal`, `steps`, and `currentStepIndex`).
+ * @returns A formatted markdown-like string representing the workflow, suitable for inclusion in prompts or messages.
+ */
 
 function formatActiveWorkflow(workflow: ActiveWorkflow): string {
     let output = `**Goal:** ${workflow.goal}\n\n`;
@@ -1648,7 +1981,23 @@ function formatActiveWorkflow(workflow: ActiveWorkflow): string {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // THE PROMPT BUILDER
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Builds the full Singularity prompt for the LLM by combining the user's query with
+ * the structural brief, shape guidance, stance guidance, and optional conversation or workflow context.
+ *
+ * The prompt includes: an opening Singularity identity, the user's query, an optional conversation history,
+ * the structural brief produced from `analysis`, an optional active workflow block, guidance on how to respond
+ * based on the analysis' shape, stance-specific behavior and voice, and a set of "Never" constraints.
+ *
+ * @param userMessage - The user's query or message to include in the prompt
+ * @param analysis - Structural analysis used to generate the "What You Know" brief and shape guidance
+ * @param options - Optional prompt construction settings:
+ *   - stance: override stance guidance (defaults to 'default')
+ *   - conversationHistory: prior conversation text to include under "Conversation"
+ *   - activeWorkflow: an ActiveWorkflow to include under "Active Workflow"
+ *   - isFirstTurn: optional flag indicating whether this is the first turn (affects formatting elsewhere)
+ * @returns The assembled prompt string ready to be sent to the LLM
+ */
 
 export function buildConciergePrompt(
     userMessage: string,
@@ -1721,6 +2070,12 @@ const MACHINERY_SWAPS: Array<[RegExp, string]> = [
     [/\bshape:\s*\w+/gi, ''],
 ];
 
+/**
+ * Normalize and sanitize an LLM-generated response by applying configured text substitutions and whitespace cleanup.
+ *
+ * @param response - The raw response text to process
+ * @returns The processed string with machinery substitutions applied, consecutive whitespace collapsed to single spaces, and leading/trailing whitespace trimmed
+ */
 export function postProcess(response: string): string {
     let out = response;
     MACHINERY_SWAPS.forEach(([pattern, replacement]) => {
@@ -1731,7 +2086,12 @@ export function postProcess(response: string): string {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LEAKAGE DETECTION
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Scans a text string for references to internal tooling, identifiers, or phrasing that indicate model/analysis leakage.
+ *
+ * @param text - The text to scan for leakage patterns and forbidden phrases.
+ * @returns An object with `leaked`: `true` if one or more leakage patterns were detected, `false` otherwise, and `violations`: an array of short identifiers describing each detected leakage. 
+ */
 
 export function detectMachineryLeakage(text: string): { leaked: boolean; violations: string[] } {
     const violations: string[] = [];
@@ -1774,7 +2134,12 @@ export function detectMachineryLeakage(text: string): { leaked: boolean; violati
 
 // ═══════════════════════════════════════════════════════════════════════════
 // META QUERIES
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Detects whether a user message is a meta-query about the assistant itself (models, sources, structure, provenance, or reasoning).
+ *
+ * @param message - The user's input message to classify
+ * @returns `true` if the message asks about models, sources, structure/map/graph, provenance, or the assistant's reasoning, `false` otherwise
+ */
 
 export function isMetaQuery(message: string): boolean {
     return [
@@ -1787,6 +2152,16 @@ export function isMetaQuery(message: string): boolean {
     ].some(p => p.test(message));
 }
 
+/**
+ * Produce a concise, user-facing meta-summary of a structural analysis.
+ *
+ * The returned text lists the detected topology pattern and confidence, count of strongly supported positions,
+ * count of tensions (conflicts and tradeoffs), gap count from ghost analysis, and the analysis' recommended action,
+ * followed by a short prompt asking whether to continue or show the full breakdown.
+ *
+ * @param analysis - The structural analysis object from which to derive the summary
+ * @returns A brief multi-line summary string suitable for presenting a high-level meta-response to the user
+ */
 export function buildMetaResponse(analysis: StructuralAnalysis): string {
     const { landscape, patterns, shape, ghostAnalysis } = analysis;
     const highSupportCount = analysis.claimsWithLeverage.filter(c => c.isHighSupport).length;
@@ -1806,7 +2181,26 @@ Want the full breakdown, or shall we continue?`;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MAIN HANDLER
-// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Orchestrates a single user turn: selects a stance, builds a concierge prompt, calls the LLM, parses and post-processes the result, and returns the final response and metadata.
+ *
+ * @param userMessage - The user's input message to respond to.
+ * @param analysis - Structural analysis of the problem (provides topology, claims, tensions, and related context used to build the prompt).
+ * @param callLLM - Function that accepts a prompt string and returns the raw LLM output.
+ * @param options - Optional runtime controls:
+ *   - stanceOverride: force a specific concierge stance instead of automatic selection.
+ *   - conversationHistory: prior conversation content to include in the prompt.
+ *   - activeWorkflow: a multi-step workflow state to include in the prompt.
+ *   - isFirstTurn: whether this is the first turn for framing purposes.
+ * @returns An object with:
+ *   - response: the processed user-facing response string,
+ *   - stance: the chosen concierge stance,
+ *   - stanceReason: the reason for the stance selection (e.g., 'query_signal', 'shape_default', or 'user_override'),
+ *   - signal: any parsed ConciergeSignal produced by the LLM (or `null` if none).
+ *
+ * Side effects:
+ * - May log warnings if machinery leakage is detected or if a parsed batch prompt fails validation.
+ */
 
 export async function handleTurn(
     userMessage: string,

@@ -1,7 +1,15 @@
 // src/core/error-classifier.js
 
 /**
- * Classify errors for user-facing messaging and retry logic
+ * Map an arbitrary error object to a standardized classification used for user messages and retry behavior.
+ *
+ * @param {any} error - Error-like object to classify; may include fields such as `code`, `type`, `message`, `status`, `statusCode`, `headers`, `details`, or nested `error`/`context`.
+ * @returns {{type: string, message: string, retryable: boolean, retryAfterMs?: number, requiresReauth?: boolean}} An object describing the error category and handling:
+ *  - `type`: one of `"rate_limit"`, `"auth_expired"`, `"timeout"`, `"network"`, `"content_filter"`, or `"unknown"`.
+ *  - `message`: user-facing text describing the error (may include a human-readable retry hint).
+ *  - `retryable`: whether the operation may be retried.
+ *  - `retryAfterMs` (optional): suggested wait time in milliseconds before retrying for rate-limit cases.
+ *  - `requiresReauth` (optional): set to `true` when the error requires user reauthentication.
  */
 export function classifyError(error) {
   if (error && error.code === "RATE_LIMITED") {
@@ -135,6 +143,11 @@ export function classifyError(error) {
   };
 }
 
+/**
+ * Extracts a Retry-After duration from an error object's headers.
+ * @param {object} error - Error object that may contain a `headers` property.
+ * @returns {number|null} The `Retry-After` value converted to milliseconds if present and parseable, otherwise `null`.
+ */
 function parseRetryAfter(error) {
   // Try to extract Retry-After header value
   const retryAfter = error?.headers?.['retry-after'] || error?.headers?.['Retry-After'];
@@ -147,6 +160,17 @@ function parseRetryAfter(error) {
   return null;
 }
 
+/**
+ * Extracts a millisecond countdown until a rate-limit reset from an error's message or structured fields.
+ *
+ * Scans likely locations (message, context.originalError, error.message, details, and nested JSON strings)
+ * for numeric `resetsAt`/`resets_at` timestamps or window reset values and returns the milliseconds remaining
+ * until that timestamp if positive.
+ *
+ * @param {any} error - An error-like object; may contain plain strings, nested objects, or JSON strings in
+ *                      fields such as `message`, `context.originalError`, `error.message`, or `details`.
+ * @returns {number|null} The number of milliseconds until the reset (positive) if found, otherwise `null`.
+ */
 function parseRateLimitResetMsFromMessage(error) {
   const candidates = [];
   if (error && typeof error.message === "string") {
@@ -213,7 +237,10 @@ function parseRateLimitResetMsFromMessage(error) {
 }
 
 /**
- * Formats a retry-after duration into a human-readable string
+ * Convert a duration in milliseconds into a concise, human-readable retry hint.
+ *
+ * @param {number} ms - Duration in milliseconds.
+ * @returns {string} The formatted duration (examples: "45s", "1m 30s", "2h 15m"); returns an empty string if `ms` is not greater than zero.
  */
 export function formatRetryAfter(ms) {
   if (!ms || ms <= 0) return "";

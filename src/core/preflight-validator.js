@@ -13,19 +13,19 @@ const PROVIDER_URLS = {
 };
 
 /**
- * Get the login URL for a provider
- * @param {string} providerId - Provider ID
- * @returns {string} The login URL or a generic fallback
+ * Retrieve the login URL for a given provider.
+ * @param {string} providerId - Provider identifier (e.g., 'chatgpt', 'claude').
+ * @returns {string} The provider's login URL, or the string 'the provider website' if unknown.
  */
 export function getProviderUrl(providerId) {
     return PROVIDER_URLS[providerId] || 'the provider website';
 }
 
 /**
- * Create a user-friendly error message for authentication failures
- * @param {string[]} unauthorizedProviders - List of provider IDs that failed auth
- * @param {string} context - Description of the context where the error occurred
- * @returns {string|null} Formatted error message or null if no unauthorized providers
+ * Generate a user-facing authentication error message listing unauthenticated providers and their login URLs.
+ * @param {string[]} unauthorizedProviders - Provider IDs that failed authentication.
+ * @param {string} context - Context where the authentication failure occurred (for example, the requested operation).
+ * @returns {string|null} A formatted multi-line message with provider names and login URLs, or `null` if `unauthorizedProviders` is empty.
  */
 export function createAuthErrorMessage(unauthorizedProviders, context) {
     if (!unauthorizedProviders || unauthorizedProviders.length === 0) {
@@ -45,11 +45,20 @@ export function createAuthErrorMessage(unauthorizedProviders, context) {
 }
 
 /**
- * Validates and adjusts provider selections before workflow execution.
- * 
- * - Filters out unauthorized batch providers
- * - Applies ephemeral fallback for locked but unauthorized synth/mapper
- * - Returns warnings for UI to display
+ * Validate and finalize provider selections for a request, applying authorization checks and fallbacks.
+ *
+ * Filters the requested batch providers to only authorized ones (or selects up to three prioritized,
+ * authorized and available providers if none remain), resolves the mapper and singularity providers
+ * by choosing authorized fallbacks when necessary (respecting provider locks for mapping), and
+ * accumulates user-facing warnings describing any adjustments made.
+ *
+ * @param {Object} request - The incoming request object.
+ * @param {string[]} [request.providers] - Requested batch provider IDs.
+ * @param {string} [request.mapper] - Requested mapper provider ID.
+ * @param {string} [request.singularity] - Requested singularity provider ID.
+ * @param {Object} authStatus - Authentication/authorization status used to determine provider access.
+ * @param {string[]} availableProviders - Provider IDs that are currently available.
+ * @returns {{providers: string[], mapper: string, singularity: string, warnings: string[]}} An object containing the final provider list, selected mapper and singularity provider IDs, and any warnings describing unauthorized removals or fallback selections.
  */
 export async function runPreflight(request, authStatus, availableProviders) {
     const locks = await getProviderLocks();
@@ -98,4 +107,3 @@ export async function runPreflight(request, authStatus, availableProviders) {
 
     return { providers, mapper, singularity, warnings };
 }
-

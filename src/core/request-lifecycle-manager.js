@@ -282,6 +282,18 @@ export class HTOSProviderStateManager {
   }
 }
 
+/**
+ * Normalize provider-specific errors into a standardized error classification.
+ *
+ * Maps a provider identifier and an error value to an object containing a normalized
+ * `type` string (one of the keys from HTOSErrorMap) or `null` when the error is
+ * intentionally suppressed, and an optional `suppressed` flag for errors that
+ * should not surface (e.g., aborted requests).
+ *
+ * @param {string} provider - The provider identifier (e.g., "openai-session", "gemini-session", "claude-session", "qwen-session").
+ * @param {*} error - The error to classify; may be a string, an Error-like object with `type`, `code`, or `message`, or any other value.
+ * @returns {{type: string|null, suppressed?: boolean}} An object with a normalized `type` property (mapped via HTOSErrorMap) or `null` for suppressed errors; includes `suppressed: true` when the error should be ignored.
+ */
 export function classifyProviderError(provider, error) {
   const t = (s) => HTOSErrorMap[s] || s || HTOSErrorMap.claudeUnexpected;
   const type = error?.type || error?.code || null;
@@ -459,6 +471,12 @@ export class HTOSUnifiedRequestController {
   }
 }
 
+/**
+ * Create a unified request controller that manages request lifecycle, state updates, and provider interactions.
+ * @param {object} utils - Utility helpers required by the controller (e.g., id generators, timing utilities).
+ * @param {object} sharedState - Shared application state containing chats, connections, and related data the controller will operate on.
+ * @returns {HTOSUnifiedRequestController} An instance of HTOSUnifiedRequestController for managing requests. 
+ */
 export function createHTOSRequestController(utils, sharedState) {
   return new HTOSUnifiedRequestController(utils, sharedState);
 }

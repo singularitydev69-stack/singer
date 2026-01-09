@@ -91,6 +91,18 @@
       });
       return h;
     })(r);
+    /**
+     * Logs a styled message to the console using a deterministic color derived from the provided label.
+     *
+     * If the `suppress` flag is truthy, no output is produced. Otherwise the function computes an RGB
+     * color from `label`, formats the label as "[label]" with a CSS color style, and calls the
+     * specified console method with the styled label followed by any additional arguments.
+     *
+     * @param {string} method - The console method to invoke (e.g., "log", "warn", "error").
+     * @param {string} label - Text used as the log tag and as the input to a deterministic color hash.
+     * @param {*} suppress - If truthy, the log is suppressed and the function returns without side effects.
+     * @param {...*} rest - Additional values forwarded to the console method after the styled label.
+     */
     function s(A, e, t, ...i) {
       if (t) {
         return;
@@ -104,6 +116,13 @@
       })(e);
       console[A](`%c[${e}]`, `color: rgb(${r}, ${n}, ${s})`, ...i);
     }
+    /**
+     * Create an Error whose message is prefixed with a bracketed source tag and, if extra arguments are provided, forward them to the internal error logger.
+     * @param {string} A - Source tag to prefix the error message (enclosed in square brackets).
+     * @param {string} e - Error message text.
+     * @param {...any} t - Optional additional context forwarded to the internal error logger when present.
+     * @returns {Error} An Error whose message is "[A] e".
+     */
     function o(A, e, ...t) {
       if (t.length > 0) {
         s("error", A, false, e, ...t);
@@ -116,6 +135,14 @@
     // removed HTOS compatibility adapters (no legacy __app_htos aliases)
   })();
   (() => {
+    /**
+     * Drives a generator function to completion and adapts its result to a Promise.
+     * @param {Object} thisArg - The `this` context to use when invoking the generator function.
+     * @param {Array} args - Arguments to pass to the generator function.
+     * @param {Function} [PromiseImpl=Promise] - optional Promise constructor to use for awaited values.
+     * @param {Function} generatorFunc - A generator function (or function returning an iterator) to execute.
+     * @returns {Promise<*>} The final value produced by the generator when it completes.
+     */
     function e(A, e, t, i) {
       return new (t ||= Promise)(function (r, n) {
         function s(A) {
@@ -183,6 +210,12 @@
             : global;
     var n = r.Buffer ?? null;
     var s = r.TextEncoder ? new r.TextEncoder() : null;
+    /**
+     * Pack two small integers into a single byte, encoding `A` into the high nibble and `e` into the low nibble.
+     * @param {number} A - Source value for the high nibble; expected to be a nonnegative integer (typically within 0–63).
+     * @param {number} e - Source value for the low nibble; expected to be a nonnegative integer (typically within 0–63).
+     * @returns {number} A number between 0 and 255 representing the packed byte with `A` in the upper 4 bits and `e` in the lower 4 bits.
+     */
     function o(A, e) {
       return (
         (((A & 15) + ((A >> 6) | ((A >> 3) & 8))) << 4) |
@@ -191,6 +224,14 @@
     }
     var a = "a".charCodeAt(0) - 10;
     var c = "0".charCodeAt(0);
+    /**
+     * Convert the first `t` bytes of a byte array into a hexadecimal string using a provided character-code buffer.
+     *
+     * @param {number[]} A - Preallocated array (buffer) that will be filled with character code values for the hex digits.
+     * @param {Uint8Array|number[]} e - Source byte array to convert.
+     * @param {number} t - Number of bytes from `e` to convert (produces 2 * `t` hex characters).
+     * @returns {string} Hexadecimal string (two lowercase hex characters per input byte) representing the first `t` bytes of `e`.
+     */
     function h(A, e, t) {
       let i = 0;
       for (let r = 0; r < t; r++) {
@@ -230,6 +271,13 @@
     for (let A = 0; A < I.length; A++) {
       g[I.charCodeAt(A)] = A;
     }
+    /**
+     * Decode a Base64-encoded string into a Uint8Array of raw bytes.
+     *
+     * Decodes the input Base64 string (may include '=' padding) and returns a tightly-sized Uint8Array containing the binary data.
+     * @param {string} A - Base64-encoded input string.
+     * @returns {Uint8Array} The decoded bytes. 
+     */
     function B(A) {
       const e = (function (A) {
         let e = Math.floor(A.length * 0.75);
@@ -262,6 +310,32 @@
     var u = 16384;
     var Q = new i();
     var w = new Map();
+    /**
+     * Build and return a wasm-backed hash instance for the given algorithm and output length.
+     *
+     * @param {Object} A - Algorithm descriptor; must include `name` (string) and `data` (wasm binary or base64 payload) and `hash` (4-char identifier used for saved state validation).
+     * @param {number} t - Desired hash output length in bytes.
+     * @returns {Object} An object exposing the hash instance API:
+     *  - getMemory(): Uint8Array — direct view of the internal state buffer.
+     *  - writeMemory(bytes: Uint8Array, offset?: number): void — write bytes into internal buffer.
+     *  - getExports(): Object — the wasm module exports.
+     *  - setMemorySize(size: number): void — resize internal buffer view to `size`.
+     *  - init(key?: Uint8Array|null): void — initialize (or reinitialize) the hash state; optional key for keyed hashes.
+     *  - update(chunk: Uint8Array|string): void — feed data into the hash; throws if called before init().
+     *  - digest(format?: "hex"|"binary", outLen?: number|null): Uint8Array|string — finalize and return the digest as `Uint8Array` for "binary" or hex string otherwise; throws if called before init().
+     *  - save(): Uint8Array — serialize internal state (usable with `load`) while the instance is initialized; throws if not between init() and digest().
+     *  - load(state: Uint8Array): void — restore state previously produced by `save()`.
+     *  - calculate(data: Uint8Array|string, key?: Uint8Array|null, outLen?: number|null): Uint8Array|string — convenience one-shot calculation; returns binary or hex depending on algorithm/parameters.
+     *  - hashLength: number — configured hash output length (`t`).
+     *
+     * @throws {Error} If WebAssembly is not available in the runtime.
+     * @throws {Error} If update() is called before init().
+     * @throws {Error} If digest() is called before init().
+     * @throws {Error} If save() is called when not between init() and digest().
+     * @throws {Error} If load() is given a value that is not a Uint8Array.
+     * @throws {Error} If load() receives a state buffer with an unexpected length.
+     * @throws {Error} If load() receives a state buffer written by an incompatible implementation.
+     */
     function C(A, t) {
       return e(this, undefined, undefined, function* () {
         let i = null;
@@ -451,6 +525,11 @@
     };
     var f = new i();
     var d = null;
+    /**
+     * Validate that a SHA-3 variant is one of 224, 256, 384, or 512.
+     * @param {number} A - The variant value in bits to validate.
+     * @returns {null|Error} `null` if the variant is valid, an `Error` describing the invalid variant otherwise.
+     */
     function p(A) {
       if ([224, 256, 384, 512].includes(A)) {
         return null;

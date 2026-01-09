@@ -116,6 +116,10 @@ export class ProviderHealthTracker {
 
 // Singleton instance
 let instance = null;
+/**
+ * Get the shared ProviderHealthTracker singleton.
+ * @returns {ProviderHealthTracker} The singleton ProviderHealthTracker instance, created on first call. 
+ */
 export function getHealthTracker() {
   if (!instance) {
     instance = new ProviderHealthTracker();

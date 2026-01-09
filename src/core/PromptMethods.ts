@@ -886,6 +886,24 @@ const SHAPE_IMPLICATIONS: Record<string, { action: string }> = {
     },
 };
 
+/**
+ * Determines the most likely structural "shape" of a set of claims and edges and returns a scored ProblemStructure describing that shape.
+ *
+ * Analyzes core ratios, tension edges, graph analysis, claim/enrichment data, and signal/cohesion metrics to:
+ * - compute sparse-aware scores for candidate shapes (settled, linear, keystone, contested, tradeoff, dimensional, exploratory),
+ * - select a primary pattern and runner-up,
+ * - derive a base confidence adjusted by signal strength and fragility penalties,
+ * - assemble evidence and implications for the chosen pattern.
+ *
+ * @param ratios - Core numeric metrics describing concentration, alignment, tension, fragmentation, and depth for the artifact.
+ * @param tensions - Array of edge-level tension descriptors; each entry must include `edgeType`, `isConditional`, and `isBothHighSupport`.
+ * @param graph - Precomputed graph analysis (components, hub info, articulation points, cluster cohesion, etc.).
+ * @param claims - Enriched claims with percentile and support metadata used to evaluate fragility and hub support.
+ * @param edges - All artifact edges used to assess density and hub out-degree.
+ * @param localCoherence - A local coherence score (0–1) for the artifact used in dimensional and exploratory assessments.
+ * @param signalStrength - Composite signal strength (0–1) used to penalize low-confidence shape choices.
+ * @returns A ProblemStructure describing the selected primaryPattern, numeric confidence, supporting evidence, pattern implications, detailed scores for each candidate shape, penalty breakdowns, signalStrength, and the runner-up pattern.
+ */
 function determineShapeSparseAware(
     ratios: CoreRatios,
     tensions: { edgeType: string; isConditional: boolean; isBothHighSupport: boolean }[],
@@ -1046,6 +1064,21 @@ function determineShapeSparseAware(
     };
 }
 
+/**
+ * Generate human-readable evidence descriptions tailored to a structural shape pattern.
+ *
+ * Produces a short list of diagnostic sentences summarizing evidence strength, internal tension,
+ * and other structural signals for the given shape pattern and analysis inputs.
+ *
+ * @param pattern - The identified shape pattern (e.g., "settled", "linear", "keystone", "contested", "tradeoff", "dimensional", "exploratory").
+ * @param ratios - Core ratios for the artifact (e.g., concentration, alignment, tension, fragmentation, depth).
+ * @param tensions - Array of tension descriptors for edges; each entry indicates the edge type, whether it is conditional, and whether both sides have high support.
+ * @param graph - Graph analysis results (connected components, longest chain, articulation points, etc.) used to contextualize structure-related statements.
+ * @param edgeCount - Total number of edges in the artifact.
+ * @param localCoherence - Local coherence score in the range 0–1 indicating how consistently related claims align.
+ * @param claimCount - Total number of claims in the artifact.
+ * @returns An array of concise diagnostic sentences describing evidence distribution, alignment, tension, and notable structural characteristics for the provided inputs.
+ */
 function generateEvidenceSparseAware(
     pattern: string,
     ratios: CoreRatios,
@@ -1451,6 +1484,13 @@ const buildSettledShapeData = (
     };
 };
 
+/**
+ * Produce a concise phrasing of what to probe about an outlier claim based on its role and the floor.
+ *
+ * @param outlier - The enriched claim identified as an outlier; may include an explicit `challenges` string or have role metadata such as `"challenger"`.
+ * @param floorClaims - High-support claims that represent the floor consensus; used to pick the most-supported target when the outlier is a challenger.
+ * @returns A short phrase describing what to question about the outlier (for example: `the validity of "Claim X"`, `the floor consensus`, or `assumptions underlying the consensus`).
+ */
 function inferWhatOutlierQuestions(
     outlier: EnrichedClaim,
     floorClaims: EnrichedClaim[]
@@ -1946,6 +1986,12 @@ const buildDimensionalShapeData = (
     };
 };
 
+/**
+ * Infers a human-readable theme label for a cluster of enriched claims.
+ *
+ * @param claims - The set of enriched claims comprising the cluster to evaluate
+ * @returns A theme label based on the cluster's dominant claim type (e.g., "Evidence", "Recommendations"); if no dominant mapping exists, returns `Cluster (N claims)` where `N` is the cluster size
+ */
 function inferDimensionTheme(claims: EnrichedClaim[]): string {
     const types = claims.map(c => c.type);
     const dominantType = mode(types);
@@ -1959,6 +2005,12 @@ function inferDimensionTheme(claims: EnrichedClaim[]): string {
     return typeThemes[dominantType] || `Cluster (${claims.length} claims)`;
 }
 
+/**
+ * Selects the most frequent element (mode) from an array.
+ *
+ * @param arr - The array of values to evaluate.
+ * @returns The element that appears most often in `arr`; if multiple elements tie, one of them is returned. Returns `undefined` when `arr` is empty.
+ */
 function mode<T>(arr: T[]): T {
     const counts = new Map<T, number>();
     arr.forEach(v => counts.set(v, (counts.get(v) || 0) + 1));

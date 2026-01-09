@@ -961,20 +961,48 @@ export interface Thread {
 
 // ============================================================================
 // TYPE GUARDS
-// ============================================================================
+/**
+ * Determines whether a value conforms to the shape of a PromptStepPayload.
+ *
+ * @param payload - The value to inspect
+ * @returns `true` if `payload` has both `prompt` and `providers` properties (i.e., is a PromptStepPayload), `false` otherwise.
+ */
 export function isPromptPayload(payload: any): payload is PromptStepPayload {
   return "prompt" in payload && "providers" in payload;
 }
+/**
+ * Determines whether a value conforms to the MappingStepPayload shape.
+ *
+ * @param payload - The value to test for the presence of a `mappingProvider` property.
+ * @returns `true` if `payload` contains a `mappingProvider` property, `false` otherwise.
+ */
 export function isMappingPayload(payload: any): payload is MappingStepPayload {
   return "mappingProvider" in payload;
 }
+/**
+ * Determines whether a value is a singularity step payload.
+ *
+ * @returns `true` if `payload` has a `singularityProvider` property (indicating a SingularityStepPayload), `false` otherwise.
+ */
 export function isSingularityPayload(payload: any): payload is SingularityStepPayload {
   return "singularityProvider" in payload;
 }
 
+/**
+ * Check whether a value represents a user turn object.
+ *
+ * @param turn - Value to test
+ * @returns `true` if `turn` is a non-null object with `type` equal to `"user"`, `false` otherwise.
+ */
 export function isUserTurn(turn: any): turn is { type: "user" } {
   return !!turn && typeof turn === "object" && turn.type === "user";
 }
+/**
+ * Type guard that determines whether a value is an AI turn object with `type` equal to `"ai"`.
+ *
+ * @param turn - Value to test; expected to be an object that may have a `type` property
+ * @returns `true` if `turn` is an object whose `type` property is `"ai"`, `false` otherwise.
+ */
 export function isAiTurn(turn: any): turn is { type: "ai" } {
   return !!turn && typeof turn === "object" && turn.type === "ai";
 }

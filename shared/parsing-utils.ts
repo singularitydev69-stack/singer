@@ -16,7 +16,12 @@ import { Claim, Edge, MapperArtifact, ParsedMapperOutput, GraphTopology, GraphNo
 
 // ============================================================================
 // CENTRALIZED JSON EXTRACTION
-// ============================================================================
+/**
+ * Sanitizes a JSON-like string by removing comments, stripping trailing commas, and quoting unquoted object keys so it can be parsed as JSON.
+ *
+ * @param text - The input string that may contain comments, trailing commas, or unquoted object keys.
+ * @returns The repaired JSON string with comments removed, trailing commas eliminated, and object keys quoted; returns an empty string when the input is empty or null.
+ */
 
 export function repairJson(text: string): string {
     const input = String(text ?? '');
@@ -220,6 +225,17 @@ export function repairJson(text: string): string {
     return quotedKeys;
 }
 
+/**
+ * Extracts a JSON object from arbitrary text, attempting direct parse, code-block extraction, balanced-brace extraction, and lightweight repair.
+ *
+ * @param text - Input text that may contain a JSON object (possibly inside markdown/code fences or with minor syntax issues).
+ * @returns An object with `json` set to the parsed JSON object or `null` if none found, and `path` indicating how it was obtained:
+ * - `"direct"`: parsed directly from the input
+ * - `"repaired"`: parsed after applying JSON repair heuristics
+ * - `"code_block"`: parsed from a fenced code block
+ * - `"brace_match"`: parsed by extracting a balanced-brace substring
+ * - `"none"`: no JSON object could be extracted
+ */
 export function extractJsonObject(text: string): { json: any | null; path: string } {
     const raw = String(text ?? '').trim();
     if (!raw) return { json: null, path: 'none' };
@@ -327,7 +343,13 @@ export function extractJsonObject(text: string): { json: any | null; path: strin
 
 
 /**
- * Normalize markdown escapes and unicode variants
+ * Standardize common markdown escapes and Unicode lookalike characters to ASCII equivalents.
+ *
+ * Replaces escaped markdown characters (for example `\=`, `\_`, `\*`, `\-`) and several Unicode
+ * variants of equals/dash/underscore with their plain ASCII counterparts to simplify downstream parsing.
+ *
+ * @param text - The input string to normalize
+ * @returns The normalized string with markdown escapes and Unicode lookalikes converted to ASCII
  */
 export function normalizeText(text: string): string {
     return text
@@ -341,6 +363,14 @@ export function normalizeText(text: string): string {
         .replace(/\uFF1D/g, '=');
 }
 
+/**
+ * Parse a prose description of a graph and produce a GraphTopology containing nodes and edges.
+ *
+ * Extracts labeled nodes and typed directed edges from free-form text (e.g., lines expressing "A --[type]--> B", quoted or bolded labels) and deduplicates entries.
+ *
+ * @param text - Prose or markdown containing edge expressions
+ * @returns A GraphTopology object with `nodes` and `edges` when at least one node and one edge are found, `null` otherwise
+ */
 export function parseProseGraphTopology(text: string): GraphTopology | null {
     if (!text) return null;
 
@@ -421,7 +451,9 @@ export function parseProseGraphTopology(text: string): GraphTopology | null {
 const GRAPH_TOPOLOGY_PATTERN = /\n#{1,3}\s*[^\w\n].*?GRAPH[_\s]*TOPOLOGY|\n?[🔬📊🗺️]*\s*={0,}GRAPH[_\s]*TOPOLOGY={0,}|\n?[🔬📊🗺️]\s*GRAPH[_\s]*TOPOLOGY|={3,}\s*GRAPH[_\s]*TOPOLOGY\s*={3,}/i;
 
 /**
- * Find position of GRAPH_TOPOLOGY header in text
+ * Locate the start index of a GRAPH_TOPOLOGY header within the given text.
+ *
+ * @returns The zero-based index of the first GRAPH_TOPOLOGY header occurrence, or `-1` if none is found.
  */
 export function findGraphTopologyPosition(text: string): number {
     const match = text.match(GRAPH_TOPOLOGY_PATTERN);
@@ -429,7 +461,13 @@ export function findGraphTopologyPosition(text: string): number {
 }
 
 /**
- * Extract GRAPH_TOPOLOGY JSON from text and return cleaned text
+ * Extracts a GRAPH_TOPOLOGY block from input text and returns the text with that block removed along with the parsed topology if one is found.
+ *
+ * The function normalizes the input and attempts to parse a GRAPH_TOPOLOGY section using several strategies: fenced JSON code blocks, a balanced-brace JSON object starting at the first `{`, and a prose-based topology parser as a fallback. It also applies a minor repair for unquoted lone `S` entries in `supporters` arrays before JSON parsing.
+ *
+ * @returns An object containing:
+ *  - `text`: the input with the extracted GRAPH_TOPOLOGY section removed and surrounding whitespace trimmed
+ *  - `topology`: the parsed GraphTopology if extraction and parsing succeeded, otherwise `null`
  */
 export function extractGraphTopologyAndStrip(text: string): { text: string; topology: GraphTopology | null } {
     if (!text || typeof text !== 'string') return { text: text || '', topology: null };
@@ -544,7 +582,10 @@ const OPTIONS_PATTERNS = [
 ];
 
 /**
- * Clean narrative text by removing trailing separators and leftover header fragments
+ * Remove trailing separators and leftover ALL_AVAILABLE_OPTIONS header fragments from narrative text.
+ *
+ * @param text - The narrative content to clean
+ * @returns The cleaned narrative with trailing separators, standalone option-header lines, and trailing toolbox emoji removed
  */
 export function cleanNarrativeText(text: string): string {
     return text
@@ -556,7 +597,10 @@ export function cleanNarrativeText(text: string): string {
 }
 
 /**
- * Clean options text by removing trailing GRAPH_TOPOLOGY header
+ * Strip a trailing GRAPH_TOPOLOGY header and any following content from an options block.
+ *
+ * @param text - The options text that may contain a trailing GRAPH_TOPOLOGY section
+ * @returns The options text with any trailing GRAPH_TOPOLOGY section removed and surrounding whitespace trimmed
  */
 export function cleanOptionsText(text: string): string {
     const graphTopoPos = findGraphTopologyPosition(text);
@@ -567,7 +611,12 @@ export function cleanOptionsText(text: string): string {
 }
 
 /**
- * Extract ALL_AVAILABLE_OPTIONS from text and return cleaned narrative
+ * Extracts an ALL_AVAILABLE_OPTIONS block from a document and returns the cleaned narrative without it.
+ *
+ * Attempts to locate a structured options section (using multiple delimiter patterns), validates that the following content looks like a list or substantive options, strips any GRAPH_TOPOLOGY section, and returns the narrative text with the extracted options block removed.
+ *
+ * @param text - The source text that may contain an ALL_AVAILABLE_OPTIONS block and optional GRAPH_TOPOLOGY section
+ * @returns An object with `text` set to the cleaned narrative (options removed) and `options` containing the extracted options block or `null` if no valid options block was found
  */
 export function extractOptionsAndStrip(text: string): { text: string; options: string | null } {
     if (!text || typeof text !== 'string') return { text: text || '', options: null };
@@ -617,7 +666,17 @@ export function extractOptionsAndStrip(text: string): { text: string; options: s
 }
 
 /**
- * Parse mapping response - convenience function that extracts both options and topology
+ * Extracts narrative, options, option titles, and graph topology from a raw mapping model response.
+ *
+ * Attempts to detect unified mapper tags (V3) and parse them; if not present it separately extracts a
+ * GRAPH_TOPOLOGY block and an ALL_AVAILABLE_OPTIONS block from the text and returns cleaned results.
+ *
+ * @param response - Raw text produced by a mapping model or tool
+ * @returns An object with:
+ *  - `narrative`: the cleaned narrative text (empty string if none),
+ *  - `options`: the raw options block if found, otherwise `null`,
+ *  - `optionTitles`: an array of extracted option titles (may be empty),
+ *  - `graphTopology`: parsed graph topology object if found, otherwise `null`
  */
 export function parseMappingResponse(response: string | null | undefined): {
     narrative: string;
@@ -677,7 +736,11 @@ export function parseMappingResponse(response: string | null | undefined): {
 }
 
 /**
- * Extract bold titles from options text
+ * Extracts bolded option titles from a Markdown options block.
+ *
+ * Finds sequences wrapped in `**...**`, returns each unique title once in the order they first appear.
+ *
+ * @returns An array of unique titles found inside `**bold**` markers, in first-occurrence order (empty array if none found).
  */
 export function parseOptionTitles(optionsText: string): string[] {
     if (!optionsText) return [];
@@ -702,7 +765,9 @@ export function parseOptionTitles(optionsText: string): string[] {
 // ============================================================================
 
 /**
- * Create empty MapperArtifact
+ * Return a new MapperArtifact populated with empty/default fields.
+ *
+ * @returns A MapperArtifact with `claims`, `edges`, and `ghosts` as empty arrays; `query` and `souvenir` as empty strings; `turn` and `model_count` set to `0`; and `timestamp` set to the current time in ISO 8601 format.
  */
 export function createEmptyMapperArtifact(): MapperArtifact {
     return {
@@ -754,6 +819,13 @@ const GRAPH_TOPOLOGY_TAG_PATTERNS: RegExp[] = [
     /\*\*graph[_\s]*topology\*\*[:\s]*\n([\s\S]*?)(?=\*\*|#{1,3}|$)/i,
 ];
 
+/**
+ * Extracts the first non-empty capture group from the first regular expression that matches the text.
+ *
+ * @param text - The input string to test against the patterns.
+ * @param patterns - An ordered array of regular expressions; each should include a capture group. The function returns the first non-empty trimmed value of the first pattern whose capture group matches.
+ * @returns The first non-empty trimmed capture from a matching pattern, or `null` if no pattern yields a non-empty capture.
+ */
 function tryPatterns(text: string, patterns: RegExp[]): string | null {
     for (const pattern of patterns) {
         const match = text.match(pattern);
@@ -769,6 +841,15 @@ interface PatternMatch {
     length: number;
 }
 
+/**
+ * Selects the single best text fragment captured by the first capture group from a set of candidate sources using an ordered list of regex patterns.
+ *
+ * Iterates each non-empty source and applies each pattern in order; for every successful capture of group 1 it produces a candidate match object containing the captured `content`, the `patternIndex` (index in `patterns`), the `position` (start index in the source), and the `length` (number of characters in `content`). Candidates are scored so that earlier patterns are preferred, longer captures are preferred, and captures that appear earlier in the source are preferred; extremely long captures that cover more than ~90% of their source are slightly penalized. The single highest-scoring candidate is returned.
+ *
+ * @param sources - Array of input strings to search; null or undefined entries are ignored.
+ * @param patterns - Ordered list of regular expressions; each pattern's first capture group is used as the candidate content.
+ * @returns The best `PatternMatch` (with `content`, `patternIndex`, `position`, and `length`) or `null` if no valid group-1 captures are found.
+ */
 function bestPatternMatchFromSources(sources: Array<string | null | undefined>, patterns: RegExp[]): PatternMatch | null {
     let best: { match: PatternMatch; score: number } | null = null;
 
@@ -802,6 +883,12 @@ function bestPatternMatchFromSources(sources: Array<string | null | undefined>, 
     return best ? best.match : null;
 }
 
+/**
+ * Extracts a JSON object from a text block, code fence, or embedded JSON.
+ *
+ * @param content - Text that may contain a JSON value (raw JSON, fenced code block, or text embedding JSON)
+ * @returns The parsed JSON value if extraction and parsing succeed, `null` otherwise
+ */
 function extractJsonFromContent(content: string | null): any | null {
     if (!content) return null;
 
@@ -828,8 +915,12 @@ function extractJsonFromContent(content: string | null): any | null {
 }
 
 /**
- * Parse Unified Mapper Output
- * Extracts content from <raw_narrative>, <options_inventory>, <mapper_artifact>, and <graph_topology> tags.
+ * Extract anchor markers from narrative text and return their label, id, and start position.
+ *
+ * Recognizes markers in the forms `**[label|id]**` and `[label|id]` embedded in the narrative.
+ *
+ * @param narrative - The narrative string to scan for anchor markers
+ * @returns An array of objects with `label` (anchor label), `id` (anchor identifier), and `position` (start index of the match in `narrative`)
  */
 export function extractAnchorPositions(narrative: string): Array<{ label: string; id: string; position: number }> {
     const anchors: Array<{ label: string; id: string; position: number }> = [];
@@ -850,9 +941,20 @@ export function extractAnchorPositions(narrative: string): Array<{ label: string
 }
 
 /**
- * Parse Unified Mapper Output (V3)
- * Extracts content from <narrative> and <map> tags.
- * Falls back to legacy parsing if those tags are absent.
+ * Parse a mapper response in unified (V3) or legacy formats and extract structured mapping data.
+ *
+ * Attempts to extract V3-style `<map>` and `<narrative>` content (including headings and raw narrative),
+ * falling back to legacy artifact, options, and topology extraction when V3 tags are absent.
+ *
+ * @param text - The raw response text to parse.
+ * @returns A `ParsedMapperOutput` object containing:
+ *  - `claims`, `edges`, `ghosts`: normalized arrays of map elements when present (empty arrays otherwise);
+ *  - `narrative`: the selected narrative text (cleaned);
+ *  - `map`: a V3-style map object (`{ claims, edges, ghosts }`) when detected, or `null` for legacy outputs;
+ *  - `anchors`: extracted anchor positions from the narrative;
+ *  - `topology`: a generated or parsed `GraphTopology` when available, or `null`;
+ *  - `options`: cleaned options text when present (or `null`);
+ *  - `artifact`: a `MapperArtifact` when a legacy artifact is parsed, or `null`.
  */
 export function parseUnifiedMapperOutput(text: string): ParsedMapperOutput {
     if (!text) {
@@ -1223,9 +1325,15 @@ export function parseUnifiedMapperOutput(text: string): ParsedMapperOutput {
  * Expects sections: ===CONSENSUS===, ===OUTLIERS===, ===METADATA===
  */
 /**
- * Parse MapperArtifact from text.
- * Expects sections: ===CONSENSUS===, ===OUTLIERS===, ===METADATA===
- * Adapts legacy sections to V3 schema (claims, edges, ghosts).
+ * Parse a MapperArtifact from a textual representation.
+ *
+ * Supports unified <mapper_artifact> tagged output, JSON blocks (V3 and legacy V2 shapes),
+ * and legacy sectioned formats using ===CONSENSUS===, ===OUTLIERS===, and ===METADATA===.
+ * When encountering V2-style structures or legacy sections, adapts and normalizes them into the
+ * V3 MapperArtifact schema (claims, edges, ghosts, metadata).
+ *
+ * @param text - Input text that may contain an artifact in one of the supported formats
+ * @returns A MapperArtifact derived from the input; returns an empty artifact when parsing fails or input is empty
  */
 export function parseMapperArtifact(text: string): MapperArtifact {
     if (!text) return createEmptyMapperArtifact();
@@ -1362,6 +1470,17 @@ export function parseMapperArtifact(text: string): MapperArtifact {
     return artifact;
 }
 
+/**
+ * Render a MapperArtifact as a human-readable options block in Markdown.
+ *
+ * Formats the artifact's claims into two sections: "Consensus Claims" (claims with two or more supporters)
+ * and "Particulars" (claims with fewer than two supporters). Support counts are shown using the artifact's
+ * `model_count` when available; otherwise counts derive from each claim's `supporters`. Particular entries
+ * include the originating model id when present and append any `challenges` text.
+ *
+ * @param artifact - The MapperArtifact to render; uses fields `claims`, `model_count`, each claim's `label`, `text`, `supporters`, and `challenges`.
+ * @returns A Markdown-formatted string containing the options block, or an empty string if there are no claims.
+ */
 export function formatArtifactAsOptions(artifact: MapperArtifact): string {
     const safe = artifact || createEmptyMapperArtifact();
     const lines: string[] = [];
@@ -1393,6 +1512,19 @@ export function formatArtifactAsOptions(artifact: MapperArtifact): string {
     return lines.join("\n").trim();
 }
 
+/**
+ * Convert legacy V1 mapper output into a normalized MapperArtifact.
+ *
+ * Attempts to extract a unified V3-style artifact when present (tagged sections or map/narrative headers). If a unified artifact is not found, falls back to robust V2/V1 parsing and adapts available graph topology to populate missing claims, edges, and model counts. The returned artifact will always include sensible defaults for `query`, `turn`, and `timestamp`, with values from `options` taking precedence.
+ *
+ * @param v1Output - Raw mapper output text produced by older mapper versions or free-form responses
+ * @param options - Optional hints and overrides used to enrich or override parsed results
+ * @param options.graphTopology - Candidate GraphTopology object used to populate missing claims/edges when the artifact lacks them
+ * @param options.query - Override value for the artifact `query` field
+ * @param options.turn - Override value for the artifact `turn` field
+ * @param options.timestamp - Override value for the artifact `timestamp` field
+ * @returns A MapperArtifact populated from the input text and optional topology, with inferred claims, edges, ghosts, and metadata
+ */
 export function parseV1MapperToArtifact(
     v1Output: string,
     options: { graphTopology?: any; query?: string; turn?: number; timestamp?: string } = {},
@@ -1521,8 +1653,14 @@ export function parseV1MapperToArtifact(
 // ============================================================================
 
 /**
- * Extract a named section from markdown text.
- * Handles: ## Header, ### Header, **Header**:, Header:, etc.
+ * Extracts the content of a named section from Markdown-style text.
+ *
+ * Searches for common section formats (ATX headers like `##`/`###`, bold labels such as `**Header**:`, and plain `Header:` labels)
+ * and returns the trimmed body of the first matching section.
+ *
+ * @param text - The Markdown text to search.
+ * @param sectionName - The section header or label to locate (matched case-insensitively).
+ * @returns The trimmed section content if found, otherwise an empty string.
  */
 function extractSection(text: string, sectionName: string): string {
     if (!text || !sectionName) return '';
@@ -1559,8 +1697,14 @@ function extractSection(text: string, sectionName: string): string {
 }
 
 /**
- * Extract a labeled value from text.
- * Handles: **Label**: value, - **Label**: value, Label: value
+ * Extracts a labeled value from markdown-like text.
+ *
+ * Searches for common label/value patterns such as a bold label in a list item (`- **Label**: value`),
+ * an inline bold label (`**Label**: value`), or a plain label followed by a colon (`Label: value`).
+ *
+ * @param text - The source text to search
+ * @param label - The label to locate (case-insensitive)
+ * @returns The trimmed value following the first matching label, or `null` if no match is found
  */
 function extractLabeledValue(text: string, label: string): string | null {
     if (!text || !label) return null;
@@ -1616,8 +1760,13 @@ export interface ConciergeOutput {
 }
 
 /**
- * Parse concierge output to extract user-facing response and any batch request signals.
- * The signal is delimited by <<<SINGULARITY_BATCH_REQUEST>>> ... <<<END_BATCH_REQUEST>>>
+ * Extracts the user-facing response and an optional batch-request signal from concierge output.
+ *
+ * The batch-request signal, if present, must be enclosed between
+ * `<<<SINGULARITY_BATCH_REQUEST>>>` and `<<<END_BATCH_REQUEST>>>`.
+ *
+ * @param rawResponse - The full raw concierge response text
+ * @returns An object with `userResponse` containing the text before the batch signal, and `signal` containing the parsed batch request or `null` if no signal was found
  */
 export function parseConciergeOutput(rawResponse: string): ConciergeOutput {
     if (!rawResponse) {
@@ -1701,7 +1850,13 @@ function parseSignalContent(content: string): ConciergeSignal {
 }
 
 /**
- * Validate a batch prompt for quality
+ * Assess the quality of a batch prompt and report issues to improve it.
+ *
+ * Performs heuristic checks for presence of an expert role, sufficient length,
+ * specificity of role, contextual information, and a clear output specification.
+ *
+ * @param prompt - The batch prompt text to validate
+ * @returns An object with `valid`: `true` if no issues were found, `false` otherwise; `issues`: an array of human-readable problem descriptions
  */
 export function validateBatchPrompt(prompt: string): { valid: boolean; issues: string[] } {
     const issues: string[] = [];
@@ -1746,7 +1901,6 @@ export function validateBatchPrompt(prompt: string): { valid: boolean; issues: s
         issues
     };
 }
-
 
 
 

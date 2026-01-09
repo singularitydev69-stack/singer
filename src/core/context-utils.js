@@ -8,10 +8,12 @@
  */
 
 /**
- * Extract batch outputs from a turn object (legacy/embedded format)
- * @param {Object} turn - The turn object
- * @returns {Object} Map of providerId -> details
- */
+ * Derives a map of provider batch outputs from a turn's legacy or embedded response fields.
+ *
+ * Ignores entries that lack `text`; for array-formatted values uses the last element; fills missing `status`, `meta`,
+ * `createdAt`, and `updatedAt` with sensible defaults.
+ * @param {Object} turn - Turn object that may contain `batchResponses` or `providerResponses`. If falsy, returns an empty object.
+ * @returns {Object} An object keyed by providerId where each value has `{ providerId, text, status, meta, createdAt, updatedAt }`.
 export function extractBatchOutputs(turn) {
     if (!turn) return {};
 
@@ -39,10 +41,12 @@ export function extractBatchOutputs(turn) {
 }
 
 /**
- * Aggregate batch outputs per provider from raw provider response records.
- * Chooses the latest completed 'batch' response for each provider.
- * @param {Array} providerResponses - List of response objects
- * @returns {Object} Map of providerId -> response object
+ * Consolidates raw 'batch' provider responses into a map of providerId to the selected batch output.
+ *
+ * For each provider, selects the most recent response and prefers responses with status "completed"
+ * over "streaming" and other statuses when choosing between records with similar timestamps.
+ * @param {Array} providerResponses - Array of provider response records; each record is expected to include at least `providerId`, `responseType`, and optionally `text`, `status`, `meta`, `createdAt`, and `updatedAt`.
+ * @returns {Object} An object keyed by `providerId` whose values are normalized batch output objects with fields: `providerId`, `text` (string), `status` (string), `meta` (object), `createdAt` (number), and `updatedAt` (number).
  */
 export function aggregateBatchOutputs(providerResponses = []) {
     try {
@@ -81,10 +85,11 @@ export function aggregateBatchOutputs(providerResponses = []) {
 }
 
 /**
- * Find the latest valid mapping output among provider responses for a turn.
- * @param {Array} providerResponses - List of response objects
- * @param {string} [preferredProvider] - Optional preferred provider ID
- * @returns {Object|null} The mapping output or null
+ * Selects the most recent valid mapping output from provider responses, optionally preferring a specific provider.
+ *
+ * @param {Array} providerResponses - Array of provider response objects; only entries with `responseType === "mapping"` and non-empty `text` are considered.
+ * @param {string} [preferredProvider] - Optional providerId to prefer; if a matching mapping exists it will be returned even if not the most recent.
+ * @returns {{providerId: string, text: string, meta: Object}|null} An object containing `providerId`, `text`, and `meta` (defaults to `{}`) for the selected mapping, or `null` if none is found.
  */
 export function findLatestMappingOutput(providerResponses = [], preferredProvider) {
     try {

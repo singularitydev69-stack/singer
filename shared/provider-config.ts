@@ -19,7 +19,12 @@ export const PROVIDER_PRIORITIES = {
 export type ProviderRole = keyof typeof PROVIDER_PRIORITIES;
 
 /**
- * Shared selection logic - used identically in UI and backend
+ * Selects the highest-priority provider for a given role that is authorized and, if supplied, listed as available.
+ *
+ * @param role - The provider role whose priority ordering from PROVIDER_PRIORITIES will be used.
+ * @param authStatus - A mapping of provider IDs to booleans where `true` indicates the provider is authorized.
+ * @param availableProviders - Optional list of provider IDs currently available; if omitted, all providers are treated as available.
+ * @returns The chosen provider ID according to priority, or `null` if no provider is both authorized and available.
  */
 export function selectBestProvider(
     role: ProviderRole,
@@ -43,7 +48,11 @@ export function selectBestProvider(
 }
 
 /**
- * Check if a specific provider is authorized
+ * Determine whether a provider identifier is authorized by performing a case-insensitive lookup in the authorization map.
+ *
+ * @param providerId - The provider identifier to check; it is lowercased before lookup.
+ * @param authStatus - Mapping of provider identifiers (keys are expected in lowercase) to boolean authorization states.
+ * @returns `true` if `authStatus[providerId.toLowerCase()] === true`, `false` otherwise.
  */
 export function isProviderAuthorized(
     providerId: string,

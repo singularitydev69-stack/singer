@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
     providerAuthStatusAtom,
     mappingProviderAtom,
+    singularityProviderAtom,
     providerLocksAtom,
 } from '../../state/atoms';
 import {
@@ -25,10 +26,11 @@ import {
 export function useSmartProviderDefaults() {
     const authStatus = useAtomValue(providerAuthStatusAtom);
     const [mappingProvider, setMappingProvider] = useAtom(mappingProviderAtom);
+    const [singularityProvider, setSingularityProvider] = useAtom(singularityProviderAtom);
     const setLocks = useSetAtom(providerLocksAtom);
 
     // Track if we've done initial selection to avoid flash
-    const initializedRef = useRef(false);
+    const [initialized, setInitialized] = useState(false);
 
     // Load locks from chrome.storage on mount + subscribe to changes
     useEffect(() => {
@@ -56,8 +58,21 @@ export function useSmartProviderDefaults() {
             }
         }
 
-        initializedRef.current = true;
-    }, [authStatus, locks, mappingProvider, setMappingProvider]);
+        // === Singularity Provider ===
+        if (!locks.singularity) {
+            const currentValid = singularityProvider && isProviderAuthorized(singularityProvider, authStatus);
 
-    return { isInitialized: initializedRef.current };
+            if (!currentValid) {
+                const best = selectBestProvider('singularity', authStatus);
+                if (best && best !== singularityProvider) {
+                    console.log(`[SmartDefaults] Singularity: ${singularityProvider} → ${best}`);
+                    setSingularityProvider(best);
+                }
+            }
+        }
+
+        setInitialized(true);
+    }, [authStatus, locks, mappingProvider, setMappingProvider, singularityProvider, setSingularityProvider]);
+
+    return { isInitialized: initialized };
 }

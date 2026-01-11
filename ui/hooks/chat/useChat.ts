@@ -100,12 +100,10 @@ export function useChat() {
       // No pending cache: rely on Jotai atom serialization across updaters
 
       try {
-        const effectiveMappingProvider =
-          mappingProvider ||
-          (activeProviders.length > 0 ? (activeProviders[0] as any) : 'gemini');
-        const shouldUseMapping = true;
+        const shouldUseMapping = mappingEnabled && mappingProvider !== null;
+        const effectiveMappingProvider = mappingProvider;
 
-        const effectiveSingularityProvider = singularityProvider || (activeProviders.length > 0 ? (activeProviders[0] as any) : 'gemini');
+        const effectiveSingularityProvider = singularityProvider;
 
         const isInitialize =
           mode === "new" && (!currentSessionId || turnIds.length === 0);
@@ -190,15 +188,16 @@ export function useChat() {
       setTurnIds,
       selectedModels,
       currentSessionId,
-      setCurrentSessionId,
       setIsLoading,
+      setUiPhase,
+      setCurrentAppStep,
       setActiveAiTurnId,
-      mappingEnabled,
       mappingProvider,
       singularityProvider,
       thinkOnChatGPT,
-      powerUserMode,
-      turnIds.length,
+      turnIds,
+      selectedMode,
+      batchAutoRunEnabled,
     ],
   );
 

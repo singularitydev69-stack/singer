@@ -21,6 +21,8 @@ interface CouncilOrbsProps {
     isSingularityMode?: boolean;
     // New: per-provider workflow progress (providerId -> { stage, progress })
     workflowProgress?: Record<string, { stage: WorkflowStage; progress?: number }>;
+    // New: collapsed state (only show active/crown orb, expand on hover)
+    collapsed?: boolean;
 }
 
 // Workflow stage type for progress indicator used by Orbs
@@ -28,7 +30,6 @@ export type WorkflowStage =
     | 'idle'
     | 'thinking'
     | 'streaming'
-    | 'complete'
     | 'complete'
     | 'error';
 
@@ -44,10 +45,14 @@ export const CouncilOrbs: React.FC<CouncilOrbsProps> = React.memo(({
     isEditMode = false,
     workflowProgress = {},
     isSingularityMode = false,
+    collapsed = false, // Default to expanded
 }) => {
     const [hoveredOrb, setHoveredOrb] = useState<string | null>(null);
     const [isCrownMode, setIsCrownMode] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+    // Internal state for hover-expansion when collapsed
+    const [isExpanded, setIsExpanded] = useState(false);
 
     const longPressRef = useRef<any>(null);
     const isSplitOpen = useAtomValue(isSplitOpenAtom);
@@ -129,8 +134,8 @@ export const CouncilOrbs: React.FC<CouncilOrbsProps> = React.memo(({
                 }
             } else {
                 // Toggling Witness
-                const isSelected = selectedModels[providerId];
-                setSelectedModels({ ...selectedModels, [providerId]: !isSelected });
+                const isSelected = !!selectedModels[providerId];
+                setSelectedModels((prev: Record<string, boolean>) => ({ ...prev, [providerId]: !isSelected }));
             }
         } else {
             // Tray/Historical/etc. without turnId
@@ -221,24 +226,12 @@ export const CouncilOrbs: React.FC<CouncilOrbsProps> = React.memo(({
     const handleSelectSingularity = (pid: string) => {
         if (singularityProvider === pid) {
             setSingularityProvider(null);
-            try {
-                chrome?.storage?.local?.set?.({
-                    provider_lock_settings: {
-                        singularity_locked: false,
-                        singularity_provider: null
-                    }
-                });
-            } catch (e) {}
+            setProviderLock('singularity', true);
+            setLocks(prev => ({ ...prev, singularity: true }));
         } else {
             setSingularityProvider(pid);
-            try {
-                chrome?.storage?.local?.set?.({
-                    provider_lock_settings: {
-                        singularity_locked: true,
-                        singularity_provider: pid
-                    }
-                });
-            } catch (e) {}
+            setProviderLock('singularity', true);
+            setLocks(prev => ({ ...prev, singularity: true }));
         }
     };
 
@@ -257,18 +250,29 @@ export const CouncilOrbs: React.FC<CouncilOrbsProps> = React.memo(({
             )}
             onMouseDown={() => handleLongPressStart(null)}
             onMouseUp={handleLongPressCancel}
-            onMouseLeave={handleLongPressCancel}
+            onMouseLeave={(e) => {
+                handleLongPressCancel();
+                if (collapsed) setIsExpanded(false);
+            }}
+            onMouseEnter={(e) => {
+                if (collapsed) setIsExpanded(true);
+            }}
             ref={containerRef}
             style={variant === "active" ? { pointerEvents: "auto" } : undefined}
         >
             {/* Orb bar with centered voice and fanned others */}
             {/* Active variant gets a glass-morphic container for visual separation */}
             <div className={clsx(
-                "council-orb-bar flex items-center justify-center relative",
-                variant === "active" && "council-orb-bar--active"
+                "council-orb-bar flex items-center justify-center relative transition-all duration-300",
+                variant === "active" && "council-orb-bar--active",
+                // Collapsed state logic: hide left/right groups if collapsed and not hovered
+                collapsed && !isExpanded && "council-orb-bar--collapsed"
             )}>
-                {/* Left side orbs */}
-                <div className={clsx("council-orb-group council-orb-group--left")}>
+                {/* Left side orbs - Hide if collapsed */}
+                <div className={clsx(
+                    "council-orb-group council-orb-group--left transition-all duration-300",
+                    collapsed && !isExpanded && "opacity-0 -translate-x-4 pointer-events-none scale-90"
+                )}>
                     {leftOrbs.map((p) => {
                         const pid = String(p.id);
                         return (
@@ -327,8 +331,11 @@ export const CouncilOrbs: React.FC<CouncilOrbsProps> = React.memo(({
                     )}
                 </div>
 
-                {/* Right side orbs */}
-                <div className={clsx("council-orb-group council-orb-group--right")}>
+                {/* Right side orbs - Hide if collapsed */}
+                <div className={clsx(
+                    "council-orb-group council-orb-group--right transition-all duration-300",
+                    collapsed && !isExpanded && "opacity-0 translate-x-4 pointer-events-none scale-90"
+                )}>
                     {rightOrbs.map((p) => {
                         const pid = String(p.id);
                         return (
@@ -426,6 +433,8 @@ export const CouncilOrbs: React.FC<CouncilOrbsProps> = React.memo(({
                                     const val = e.target.value;
                                     if (val === "") {
                                         setSingularityProvider(null);
+                                        setProviderLock('singularity', true);
+                                        setLocks(prev => ({ ...prev, singularity: true }));
                                     } else {
                                         handleSelectSingularity(val);
                                     }
@@ -456,7 +465,7 @@ export const CouncilOrbs: React.FC<CouncilOrbsProps> = React.memo(({
                                     return (
                                         <button
                                             key={`w-${pid}`}
-                                            onClick={() => !isUnauthorized && setSelectedModels({ ...(selectedModels || {}), [pid]: !checked })}
+                                            onClick={() => !isUnauthorized && setSelectedModels((prev: any) => ({ ...(prev || {}), [pid]: !checked }))}
                                             disabled={isUnauthorized}
                                             className={clsx("px-2 py-1 rounded-md text-xs border transition-colors",
                                                 checked ? "bg-brand-500/15 border-brand-500 text-text-primary" : "bg-chip border-border-subtle text-text-secondary hover:bg-surface-highlight",
